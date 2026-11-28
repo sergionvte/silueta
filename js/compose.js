@@ -84,6 +84,7 @@ function drawBackground(ctx, N, S, A) {
       break;
     case "mesh": ctx.drawImage(meshTile(S), 0, 0, N, N); return;
     case "pattern": ctx.fillStyle = S.c1; ctx.fillRect(0, 0, N, N); drawPattern(ctx, N, S); return;
+    case "tiles": drawTiles(ctx, N, S); return;
     case "photo": case "image": drawPhotoBg(ctx, N, S, A); return;
   }
   ctx.fillRect(0, 0, N, N);
@@ -124,6 +125,7 @@ function drawPattern(ctx, N, S) {
   ctx.save();
   ctx.globalAlpha = S.patAlpha / 100; ctx.fillStyle = col; ctx.strokeStyle = col;
   const rotated = (fn) => { ctx.translate(N / 2, N / 2); ctx.rotate((S.angle * Math.PI) / 180); ctx.translate(-N, -N); fn(N * 2); };
+  if (TAPIZ_PATTERNS.has(S.pattern)) { tapizPattern(ctx, S.pattern, N, p, p * (0.06 + 0.3 * w)); ctx.restore(); return; }
   switch (S.pattern) {
     case "dots": for (let y = 0, row = 0; y < N + p; y += p * 0.866, row++) for (let x = (row % 2) * p / 2; x < N + p; x += p) { ctx.beginPath(); ctx.arc(x, y, p * 0.42 * w, 0, TAU); ctx.fill(); } break;
     case "halftone": for (let y = 0, row = 0; y < N + p; y += p * 0.6, row++) for (let x = (row % 2) * p * 0.35; x < N + p; x += p * 0.7) {
@@ -427,8 +429,15 @@ function refineCutout(photo, mask) {
   const edge = blur2(a, w, h, Math.max(1, Math.round(2 * sc)));
   for (let i = 0; i < n; i++) {
     let al = a[i];
-    if ((al <= 0.004 && !canRaise[i]) || (al >= 0.995 && edge[i] >= 0.995)) { m[i * 4 + 3] = al * 255; continue; }
-    const j = i * 4, I = [p[j], p[j + 1], p[j + 2]];
+    const j = i * 4;
+    if (al >= 0.995 && edge[i] >= 0.995) { m[j + 3] = 255; continue; }
+    if (al <= 0.004 && !canRaise[i]) {
+      // Just outside the subject: give it the subject's colour so feathering doesn't bring the old background back.
+      m[j + 3] = 0;
+      if (near[i] > 0.002) { const Fs = F1[3][i] > 0.02 ? F1 : F2[3][i] > 1e-4 ? F2 : null; if (Fs) for (let c = 0; c < 3; c++) p[j + c] = Fs[c][i] / Fs[3][i]; }
+      continue;
+    }
+    const I = [p[j], p[j + 1], p[j + 2]];
     const Bs = B1[4][i] > 0.02 ? B1 : B2[4][i] > 1e-4 ? B2 : null;
     let bg = null;
     if (Bs) {
@@ -452,4 +461,237 @@ function refineCutout(photo, mask) {
   mask.getContext("2d").putImageData(md, 0, 0);
   const fg = makeCanvas(w, h); fg.getContext("2d").putImageData(pd, 0, 0);
   return { mask, fg };
+}
+
+// ---------- ported from Tapiz: lattice patterns and Material tiles ----------
+function mulberry32(a) {
+  return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const hash2 = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+function* lattice(vis, step, origin) {
+  const s = (v, o) => o + Math.floor((v - o) / step) * step - step;
+  for (let y = s(vis.y0, origin.y); y < vis.y1 + step; y += step)
+    for (let x = s(vis.x0, origin.x); x < vis.x1 + step; x += step) yield [x, y];
+}
+// Tapiz lattice patterns on an N×N square: cell size c, motif radius r. Caller sets fill/stroke style.
+function tapizPattern(ctx, id, N, c0, r) {
+  const W = N, vis = { x0: 0, y0: 0, x1: N, y1: N };
+  const fit = (s) => W / Math.max(1, Math.round(W / s));
+  const ph = (s, alt) => { const v = (W / 2 - (alt ? s / 4 : s / 2)) % s; return v < 0 ? v + s : v; };
+  const c = fit(c0);
+  const circle = (x, y, rr) => { ctx.moveTo(x + rr, y); ctx.arc(x, y, rr, 0, TAU); };
+  const diag = (fn) => { for (const [x, y] of lattice(vis, c, { x: ph(c, true), y: c / 4 })) { fn(x, y, 0); fn(x + c / 2, y + c / 2, 1); } };
+  const hex = (s, fn) => {
+    const dy = (s * Math.sqrt(3)) / 2, p0 = ph(s, true);
+    for (let j = -2; j * dy < N + dy * 2; j++) {
+      const off = j & 1 ? s / 2 : 0, y = j * dy + dy / 2;
+      for (let x = p0 + off + Math.floor((-s * 2 - p0) / s) * s; x < N + s * 2; x += s) fn(x, y, j);
+    }
+  };
+  ctx.beginPath();
+  switch (id) {
+    case "panal": hex(fit(c / Math.pow(3, 0.25)), (x, y) => circle(x, y, r)); ctx.fill(); break;
+    case "rombos": { const d = r * 1.3; diag((x, y) => { ctx.moveTo(x, y - d); ctx.lineTo(x + d, y); ctx.lineTo(x, y + d); ctx.lineTo(x - d, y); ctx.closePath(); }); ctx.fill(); break; }
+    case "placa": diag((x, y, alt) => { ctx.moveTo(x, y); ctx.ellipse(x, y, r * 1.9, r * 0.5, alt ? Math.PI / 4 : -Math.PI / 4, 0, TAU); }); ctx.fill(); break;
+    case "triangulos": {
+      const t = r * 1.55;
+      hex(fit(c / Math.pow(3, 0.25)), (x, y, j) => { const up = j & 1 ? -1 : 1; ctx.moveTo(x, y - t * up); ctx.lineTo(x + t * 0.866, y + t * 0.5 * up); ctx.lineTo(x - t * 0.866, y + t * 0.5 * up); ctx.closePath(); });
+      ctx.fill(); break;
+    }
+    case "escamas": {
+      const s = fit(c * 0.9), rr = s / 2, p0 = ph(s, true), dy = s * 0.5;
+      ctx.lineWidth = Math.max(0.6, r * 0.38);
+      for (let j = -2; j * dy < N + s; j++) { const y = j * dy, off = j & 1 ? rr : 0; for (let x = p0 + off + Math.floor((-s * 2 - p0) / s) * s; x < N + s; x += s) { ctx.moveTo(x + rr, y); ctx.arc(x, y, rr, 0, Math.PI); } }
+      ctx.stroke(); break;
+    }
+    case "ladrillo": {
+      const bw = fit(c * 1.4), bh = c * 0.7, t = Math.max(0.8, r * 0.38), p0 = ph(bw, true);
+      for (let j = -1; j * bh < N + bh; j++) {
+        const y = j * bh, off = j & 1 ? bw / 2 : 0; ctx.rect(0, y - t / 2, N, t);
+        for (let x = p0 + off + Math.floor((-bw * 2 - p0) / bw) * bw; x < N + bw; x += bw) ctx.rect(x - t / 2, y, t, bh);
+      }
+      ctx.fill("nonzero"); break;
+    }
+    case "fibra": {
+      const half = fit(c / 2), t = half * Math.min(0.46, 0.12 + r / c), gap = (half - 2 * t) / 3;
+      for (const [x, y] of lattice(vis, half, { x: 0, y: 0 })) {
+        const i = Math.round(x / half), j = Math.round(y / half);
+        if ((i + j) & 1) { ctx.rect(x + 0.5, y + gap, half - 1, t); ctx.rect(x + 0.5, y + 2 * gap + t, half - 1, t); }
+        else { ctx.rect(x + gap, y + 0.5, t, half - 1); ctx.rect(x + 2 * gap + t, y + 0.5, t, half - 1); }
+      }
+      ctx.fill("nonzero"); break;
+    }
+    case "hexagonos": {
+      const s = fit(c * 1.1), R = s / Math.sqrt(3);
+      ctx.lineWidth = Math.max(0.6, r * 0.38); ctx.lineJoin = "round";
+      hex(s, (x, y) => { for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3, px = x + R * Math.cos(a), py = y + R * Math.sin(a); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.closePath(); });
+      ctx.stroke(); break;
+    }
+    case "destellos": {
+      const star = (x, y, a) => { const q = a * 0.1; ctx.moveTo(x, y - a); ctx.quadraticCurveTo(x + q, y - q, x + a, y); ctx.quadraticCurveTo(x + q, y + q, x, y + a); ctx.quadraticCurveTo(x - q, y + q, x - a, y); ctx.quadraticCurveTo(x - q, y - q, x, y - a); ctx.closePath(); };
+      const big = Math.min(r * 2.4, c * 0.34); diag((x, y, alt) => star(x, y, alt ? big * 0.45 : big)); ctx.fill(); break;
+    }
+    case "laberinto": {
+      const s = fit(c * 0.75); ctx.lineWidth = Math.max(0.6, r * 0.45); ctx.lineCap = "round";
+      for (const [x, y] of lattice(vis, s, { x: 0, y: 0 })) {
+        if (hash2(Math.round(x / s), Math.round(y / s)) < 0.5) { ctx.moveTo(x, y); ctx.lineTo(x + s, y + s); } else { ctx.moveTo(x + s, y); ctx.lineTo(x, y + s); }
+      }
+      ctx.stroke(); break;
+    }
+    case "meandro": {
+      const s = fit(c * 0.9), h = s / 2; ctx.lineWidth = Math.max(0.6, r * 0.42);
+      for (const [x, y] of lattice(vis, s, { x: 0, y: 0 })) {
+        if (hash2(Math.round(x / s) + 31, Math.round(y / s) - 17) < 0.5) { ctx.moveTo(x + h, y); ctx.arc(x, y, h, 0, Math.PI / 2); ctx.moveTo(x + h, y + s); ctx.arc(x + s, y + s, h, Math.PI, Math.PI * 1.5); }
+        else { ctx.moveTo(x + s, y + h); ctx.arc(x + s, y, h, Math.PI / 2, Math.PI); ctx.moveTo(x, y + h); ctx.arc(x, y + s, h, -Math.PI / 2, 0); }
+      }
+      ctx.stroke(); break;
+    }
+    case "terrazo": {
+      const s = fit(c * 1.1);
+      for (const [x, y] of lattice(vis, s, { x: 0, y: 0 })) {
+        const i = Math.round(x / s), j = Math.round(y / s);
+        for (let m = 0; m < 2; m++) {
+          const hh = (q) => hash2(i * 3 + m * 977 + q * 131, j * 5 - m * 613 + q * 71);
+          const cx = x + (m ? hh(1) : 0.2 + 0.6 * hh(1)) * s, cy = y + (m ? hh(2) : 0.2 + 0.6 * hh(2)) * s, R = r * (m ? 0.45 + 0.5 * hh(3) : 0.9 + 1.1 * hh(3));
+          const n = 4 + Math.floor(hh(4) * 3), rot = hh(5) * TAU;
+          for (let v = 0; v < n; v++) { const a = rot + (v / n) * TAU, rr = R * (0.65 + 0.45 * hh(10 + v)); v ? ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr) : ctx.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+          ctx.closePath();
+        }
+      }
+      ctx.fill(); break;
+    }
+  }
+}
+
+// Inks for the tiles: colours 2 and 3, the rest of the last palette picked, and tints if there are too few.
+function tileInks(S) {
+  const inks = [S.c2, S.c3];
+  const pal = PALETTES.find(([id]) => id === S.pal);
+  if (pal) for (const c of pal[2]) if (c.toLowerCase() !== S.c1.toLowerCase() && !inks.includes(c)) inks.push(c);
+  if (inks.length < 4) inks.push(mix(S.c2, S.c3, 0.5), mix(S.c1, S.c2, 0.5));
+  return inks;
+}
+// Tapiz "Material" designs on an N×N square with S.tiles cells across; colour 1 is the base.
+function drawTiles(ctx, N, S) {
+  const g = N / S.tiles, inks = tileInks(S), rng = mulberry32(S.seed * 9973 + 17), ov = 0.5;
+  const cellRng = (i, j) => mulberry32(S.seed * 131 + i * 7919 + j * 104729);
+  const pick = (r, not) => { let c, t = 0; do { c = inks[Math.floor(r() * inks.length)]; } while (c === not && ++t < 8); return c; };
+  const rrect = (x, y, w, h, rad) => {
+    rad = Math.max(0, Math.min(rad, w / 2, h / 2));
+    ctx.moveTo(x + rad, y); ctx.arcTo(x + w, y, x + w, y + h, rad); ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad); ctx.arcTo(x, y, x + w, y, rad); ctx.closePath();
+  };
+  const eachCell = (fn) => {
+    for (let j = 0; j < S.tiles; j++) for (let i = 0; i < S.tiles; i++) {
+      const x0 = Math.round(i * g), x1 = Math.round((i + 1) * g), y0 = Math.round(j * g), y1 = Math.round((j + 1) * g);
+      ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
+      ctx.translate(x0, y0); ctx.scale((x1 - x0) / g, (y1 - y0) / g);
+      fn(0, 0, cellRng(i, j), i, j); ctx.restore();
+    }
+  };
+  const clipCell = (x, y) => { ctx.save(); ctx.beginPath(); ctx.rect(x, y, g + ov, g + ov); ctx.clip(); };
+  ctx.save();
+  ctx.fillStyle = S.c1; ctx.fillRect(0, 0, N, N);
+  switch (S.tile) {
+    case "pastillas": {
+      const h = g * 0.42, gap = h * 0.38, D = N * Math.SQRT2;
+      ctx.translate(N / 2, N / 2); ctx.rotate(-Math.PI / 6);
+      for (let y = -D / 2 - h, lane = 0; y < D / 2 + h; y += h + gap, lane++) {
+        const r = mulberry32(S.seed * 977 + lane * 15485863);
+        for (let x = -D / 2 - r() * h * 6; x < D / 2 + h;) { const len = h * (1.5 + r() * 6); ctx.beginPath(); rrect(x, y, len, h, h / 2); ctx.fillStyle = pick(r); ctx.fill(); x += len + gap; }
+      }
+      break;
+    }
+    case "bloques": {
+      const gap = g * 0.1, minS = g * 0.85;
+      const block = (x, y, w, h) => {
+        const c = pick(rng);
+        ctx.beginPath(); rrect(x + gap / 2, y + gap / 2, w - gap, h - gap, g * 0.22); ctx.fillStyle = c; ctx.fill();
+        const m = rng();
+        if (m < 0.5) {
+          ctx.save(); ctx.beginPath(); rrect(x + gap / 2, y + gap / 2, w - gap, h - gap, g * 0.22); ctx.clip();
+          ctx.beginPath(); ctx.fillStyle = pick(rng, c); const s = Math.min(w, h);
+          if (m < 0.2) ctx.arc(x + w / 2, y + h / 2, s * 0.28, 0, TAU);
+          else if (m < 0.35) { ctx.moveTo(x + w, y + h); ctx.arc(x + w, y + h, s * 0.62, Math.PI, Math.PI * 1.5); }
+          else ctx.arc(x + w / 2, y + h, s * 0.42, Math.PI, 0);
+          ctx.fill(); ctx.restore();
+        }
+      };
+      const split = (x, y, w, h, depth) => {
+        const canV = w >= 2 * minS, canH = h >= 2 * minS;
+        if ((!canV && !canH) || (depth > 2 && rng() < 0.22)) { block(x, y, w, h); return; }
+        const vert = canV && (!canH || (w > h ? rng() < 0.75 : rng() < 0.25));
+        const L = vert ? w : h, a = Math.max(minS, Math.min(L - minS, L * (0.3 + rng() * 0.4)));
+        if (vert) { split(x, y, a, h, depth + 1); split(x + a, y, w - a, h, depth + 1); } else { split(x, y, w, a, depth + 1); split(x, y + a, w, h - a, depth + 1); }
+      };
+      split(-gap / 2, -gap / 2, N + gap, N + gap, 0);
+      break;
+    }
+    case "truchet":
+      ctx.lineWidth = g * 0.26; ctx.lineCap = "butt";
+      eachCell((x, y, r) => {
+        ctx.beginPath();
+        if (r() < 0.5) { ctx.moveTo(x + g / 2, y); ctx.arc(x, y, g / 2, 0, Math.PI / 2); ctx.moveTo(x + g / 2, y + g); ctx.arc(x + g, y + g, g / 2, Math.PI, Math.PI * 1.5); }
+        else { ctx.moveTo(x + g, y + g / 2); ctx.arc(x + g, y, g / 2, Math.PI / 2, Math.PI); ctx.moveTo(x, y + g / 2); ctx.arc(x, y + g, g / 2, Math.PI * 1.5, TAU); }
+        ctx.strokeStyle = pick(r); ctx.stroke();
+      });
+      break;
+    case "dianas":
+      eachCell((x, y, r) => {
+        const bg = pick(r), a = pick(r, bg), b = pick(r, a);
+        ctx.fillStyle = bg; ctx.fillRect(x, y, g + ov, g + ov); clipCell(x, y);
+        const half = r() < 0.4, side = Math.floor(r() * 4);
+        const cx = half ? [x + g / 2, x + g, x + g / 2, x][side] : x + g / 2, cy = half ? [y, y + g / 2, y + g, y + g / 2][side] : y + g / 2, R = half ? g * 0.48 : g * 0.42;
+        for (let q = 0; q < 4; q++) { ctx.beginPath(); ctx.arc(cx, cy, R * (1 - q * 0.26), 0, TAU); ctx.fillStyle = q === 3 ? bg : q % 2 ? b : a; ctx.fill(); }
+        ctx.restore();
+      });
+      break;
+    case "tejido": {
+      const t = g * 0.34, gap = (g - 2 * t) / 3, inset = g * 0.07;
+      eachCell((x, y, r, i, j) => {
+        for (const k of [0, 1]) {
+          ctx.beginPath(); ctx.fillStyle = pick(r); const o = k ? 2 * gap + t : gap;
+          if ((i + j) % 2 === 0) rrect(x + inset, y + o, g - 2 * inset, t, t / 2); else rrect(x + o, y + inset, t, g - 2 * inset, t / 2);
+          ctx.fill();
+        }
+      });
+      break;
+    }
+    case "colcha":
+      eachCell((x, y, r) => {
+        const a = pick(r), b = pick(r, a);
+        ctx.fillStyle = a; ctx.fillRect(x, y, g + ov, g + ov); ctx.beginPath();
+        if (r() < 0.5) { ctx.moveTo(x, y); ctx.lineTo(x + g + ov, y); ctx.lineTo(x, y + g + ov); } else { ctx.moveTo(x + g + ov, y); ctx.lineTo(x + g + ov, y + g + ov); ctx.lineTo(x, y); }
+        ctx.closePath(); ctx.fillStyle = b; ctx.fill();
+        if (r() < 0.25) { ctx.beginPath(); ctx.arc(x + g / 2, y + g / 2, g * 0.15, 0, TAU); ctx.fillStyle = pick(r, b); ctx.fill(); }
+      });
+      break;
+    case "abanicos":
+      eachCell((x, y, r) => {
+        const bg = pick(r), c1 = pick(r, bg), c2 = pick(r, c1);
+        ctx.fillStyle = bg; ctx.fillRect(x, y, g + ov, g + ov); clipCell(x, y);
+        const corner = Math.floor(r() * 4), cx = corner % 2 ? x + g : x, cy = corner > 1 ? y + g : y;
+        for (let q = 0; q < 4; q++) { ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, g * (0.95 - q * 0.22), 0, TAU); ctx.fillStyle = q === 3 ? bg : q % 2 ? c2 : c1; ctx.fill(); }
+        ctx.restore();
+      });
+      break;
+    default: // bauhaus
+      eachCell((x, y, r) => {
+        const bg = pick(r), fg = pick(r, bg), m = Math.floor(r() * 6), rot = Math.floor(r() * 4);
+        ctx.fillStyle = bg; ctx.fillRect(x, y, g + ov, g + ov);
+        ctx.save(); ctx.translate(x + g / 2, y + g / 2); ctx.rotate((rot * Math.PI) / 2); ctx.translate(-g / 2, -g / 2);
+        ctx.beginPath(); ctx.fillStyle = fg;
+        if (m === 0) { ctx.moveTo(0, 0); ctx.arc(0, 0, g, 0, Math.PI / 2); }
+        else if (m === 1) ctx.arc(g / 2, 0, g / 2, 0, Math.PI);
+        else if (m === 2) ctx.arc(g / 2, g / 2, g * 0.36, 0, TAU);
+        else if (m === 3) { ctx.moveTo(0, 0); ctx.lineTo(g, 0); ctx.lineTo(0, g); ctx.closePath(); }
+        else if (m === 4) { ctx.moveTo(0, 0); ctx.arc(0, 0, g / 2, 0, Math.PI / 2); ctx.moveTo(g, g); ctx.arc(g, g, g / 2, Math.PI, Math.PI * 1.5); }
+        else for (let b = 0; b < 3; b++) ctx.rect(-ov, ((2 * b + 1) * g) / 7, g + 2 * ov, g / 7);
+        ctx.fill();
+        if (m === 2 && r() < 0.5) { ctx.beginPath(); ctx.fillStyle = bg; ctx.arc(g / 2, g / 2, g * 0.15, 0, TAU); ctx.fill(); }
+        ctx.restore();
+      });
+  }
+  ctx.restore();
 }

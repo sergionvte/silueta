@@ -34,11 +34,21 @@ const PALETTES = [
 
 const BG_TYPES = [
   ["solid", "Liso"], ["linear", "Lineal"], ["radial", "Radial"], ["conic", "Cónico"], ["mesh", "Malla"],
-  ["pattern", "Patrón"], ["photo", "Foto desenfocada"], ["image", "Tu imagen"], ["none", "Transparente"],
+  ["pattern", "Patrón"], ["tiles", "Mosaico"], ["photo", "Foto desenfocada"], ["image", "Tu imagen"], ["none", "Transparente"],
 ];
 const PATTERNS = [
   ["dots", "Lunares"], ["halftone", "Trama"], ["stripes", "Rayas"], ["grid", "Cuadrícula"], ["checker", "Damero"],
   ["rays", "Rayos"], ["rings", "Ondas"], ["waves", "Olas"], ["zigzag", "Zigzag"], ["plus", "Cruces"], ["confetti", "Confeti"],
+  // from Tapiz
+  ["panal", "Panal"], ["rombos", "Rombos"], ["placa", "Chapa"], ["triangulos", "Triángulos"], ["escamas", "Escamas"],
+  ["ladrillo", "Ladrillo"], ["fibra", "Fibra"], ["hexagonos", "Hexágonos"], ["destellos", "Destellos"],
+  ["laberinto", "Laberinto"], ["meandro", "Meandro"], ["terrazo", "Terrazo"],
+];
+const TAPIZ_PATTERNS = new Set(["panal", "rombos", "placa", "triangulos", "escamas", "ladrillo", "fibra", "hexagonos", "destellos", "laberinto", "meandro", "terrazo"]);
+// Tapiz "Material" designs, drawn by drawTiles().
+const TILES = [
+  ["truchet", "Truchet"], ["bauhaus", "Bauhaus"], ["pastillas", "Pastillas"], ["bloques", "Bloques"],
+  ["dianas", "Dianas"], ["tejido", "Tejido"], ["colcha", "Colcha"], ["abanicos", "Abanicos"],
 ];
 const SHAPE_LIST = [
   ["circle", "Círculo"], ["squircle", "Squircle"], ["rounded", "Redondeado"], ["square", "Cuadrado"],
@@ -47,9 +57,9 @@ const SHAPE_LIST = [
 
 // Everything the user can tweak. Keys match the data-k attributes in index.html.
 const DEFAULTS = {
-  cutMode: "auto", model: "isnet_quint8", cleanEdges: true, feather: 0, choke: 0,
+  cutMode: "auto", model: "isnet_quint8", cleanEdges: true, feather: 3, choke: 0,
   bgType: "solid", c1: "#f2a65a", c2: "#e8632c", c3: "#2a9d8f", use3: false, angle: 135,
-  pattern: "dots", patScale: 9, patWeight: 40, patAlpha: 35, bgBlur: 50, bgDim: 0, grain: 0, seed: 7,
+  pattern: "dots", tile: "truchet", tiles: 5, pal: "", patScale: 9, patWeight: 40, patAlpha: 35, bgBlur: 50, bgDim: 0, grain: 0, seed: 7,
   shape: "circle", frame: 100, popout: false, outside: "clear", outsideColor: "#ffffff",
   ringW: 0, ringStyle: "solid", ring1: "#ffffff", ring2: "#c4410f", gapW: 0, gapColor: "#ffffff", gapClear: false,
   scale: 100, x: 0.5, y: 0.5, rot: 0, flip: false,
@@ -74,5 +84,7 @@ const PRESETS = [
   ["aurora", "Aurora", { bgType: "mesh", c1: "#1b2a4a", c2: "#2fa38a", c3: "#d4f5c9", use3: true, shape: "squircle", grain: 25, shadow: 30 }],
   ["trama", "Trama", { bgType: "pattern", pattern: "halftone", c1: "#f1e9da", c2: "#1f1f1f", patAlpha: 85, tone: "gray", contrast: 125, outlineW: 10, shadow: 0 }],
   ["arco", "Arco", { bgType: "conic", c1: "#264653", c2: "#e9c46a", c3: "#e76f51", use3: true, shape: "arch", frame: 92, shadow: 35 }],
+  ["truchet", "Truchet", { bgType: "tiles", tile: "truchet", tiles: 6, c1: "#f1e9da", c2: "#e85d3a", c3: "#2b4c7e", pal: "bauhaus", shape: "rounded", outlineW: 12, shadow: 30 }],
+  ["bauhaus", "Bauhaus", { bgType: "tiles", tile: "bauhaus", tiles: 4, c1: "#f1e9da", c2: "#e9c46a", c3: "#2b4c7e", pal: "bauhaus", shape: "circle", outlineW: 14, shadow: 35 }],
   ["bn", "B/N", { bgType: "radial", c1: "#5b5f66", c2: "#1d1f22", tone: "gray", contrast: 120, shadow: 45, shadowY: 16, grain: 30 }],
 ];

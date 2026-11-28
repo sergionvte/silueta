@@ -138,7 +138,7 @@
     const tick = setInterval(() => { if (phase === "cut") busy(true, t("cutting", Math.round((performance.now() - t0) / 1000))); }, 500);
     try {
       const blob = await new Promise((r) => A.photo.toBlob(r, "image/jpeg", 0.95));
-      worker = worker || new Worker("js/cutout-worker.js?v=3", { type: "module" });
+      worker = worker || new Worker("js/cutout-worker.js?v=5", { type: "module" });
       const out = await new Promise((resolve, reject) => {
         worker.onerror = (e) => { worker.terminate(); worker = null; reject(e.message || "worker"); };
         worker.onmessage = ({ data }) => {
@@ -271,7 +271,7 @@
   function syncInputs() {
     Object.keys(DEFAULTS).forEach(syncOne);
     document.querySelectorAll(".choice input[type=radio]").forEach((i) => { i.checked = S[i.name] === i.value; });
-    const pat = S.bgType === "pattern", flat = S.bgType === "solid";
+    const pat = S.bgType === "pattern", flat = S.bgType === "solid" || S.bgType === "tiles";
     $("c1Label").textContent = pat || flat ? t("base") : t("color1");
     $("c2Label").textContent = pat ? t("patColor") : t("color2");
     $("save").textContent = t("save", S.fmt.toUpperCase());
@@ -324,6 +324,7 @@
   const thumbBg = (P) => (c) => { const x = c.getContext("2d"); x.clearRect(0, 0, c.width, c.height); drawBackground(x, c.width, P, A); drawGrain(x, c.width, P.grain); };
   buildChoices($("bgTypes"), BG_TYPES, "bgType", "bg", (c, id) => thumbBg({ ...S, bgType: id })(c));
   buildChoices($("patterns"), PATTERNS, "pattern", "bg", (c, id) => thumbBg({ ...S, bgType: "pattern", pattern: id, patScale: Math.max(S.patScale, 7), patAlpha: Math.max(S.patAlpha, 45) })(c));
+  buildChoices($("tileGrid"), TILES, "tile", "bg", (c, id) => thumbBg({ ...S, bgType: "tiles", tile: id, tiles: Math.min(S.tiles, 4), grain: 0 })(c));
   buildChoices($("shapes"), SHAPE_LIST, "shape", "frame", (c, id) => {
     const x = c.getContext("2d"), n = c.width; x.clearRect(0, 0, n, n);
     const g = x.createLinearGradient(0, 0, n, n); g.addColorStop(0, S.c1); g.addColorStop(1, S.c2);
@@ -372,7 +373,7 @@
     b.addEventListener("click", () => {
       const n = (palTurn[id] = (palTurn[id] ?? -1) + 1), L = cols.length;
       const i1 = (1 + n * 2) % L, i2 = (L - 2 + n * 3) % L, i3 = (Math.floor(L / 2) + n) % L;
-      Object.assign(S, { c1: cols[i1], c2: cols[i2 === i1 ? (i2 + 1) % L : i2], c3: cols[i3] });
+      Object.assign(S, { pal: id, c1: cols[i1], c2: cols[i2 === i1 ? (i2 + 1) % L : i2], c3: cols[i3] });
       ["c1", "c2", "c3"].forEach(syncOne); draw(); saveState(); scheduleThumbs();
     });
     $("palettes").append(b);
@@ -423,11 +424,12 @@
     catch (err) { setStatus(t("readFail")); }
   });
   $("random").addEventListener("click", () => {
-    const cols = pick(PALETTES)[2].slice(), sh = cols.sort(() => Math.random() - 0.5), dark = [...cols].sort((a, b) => lum(a) - lum(b));
+    const P0 = pick(PALETTES), cols = P0[2].slice(), sh = cols.sort(() => Math.random() - 0.5), dark = [...cols].sort((a, b) => lum(a) - lum(b));
     const R = Math.random;
     const popout = R() < 0.25;
     Object.assign(S, {
-      bgType: pick(["solid", "linear", "radial", "conic", "mesh", "pattern", "pattern", "pattern"].concat(placeholder ? [] : ["photo"])),
+      pal: P0[0], tile: pick(TILES)[0], tiles: 3 + Math.floor(R() * 6),
+      bgType: pick(["solid", "linear", "radial", "conic", "mesh", "pattern", "pattern", "tiles", "tiles"].concat(placeholder ? [] : ["photo"])),
       c1: sh[0], c2: sh[1], c3: sh[2] || sh[0], use3: R() < 0.5, angle: Math.floor(R() * 360),
       pattern: pick(PATTERNS)[0], patScale: 5 + Math.round(R() * 11), patWeight: 25 + Math.round(R() * 50), patAlpha: 25 + Math.round(R() * 55),
       shape: pick(["circle", "circle", "squircle", "rounded", "arch", "hexagon", "scallop", "blob"]),

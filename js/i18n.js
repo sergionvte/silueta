@@ -48,6 +48,11 @@ const NAMES_EN = {
   // patterns
   dots: "Polka dots", halftone: "Halftone", stripes: "Stripes", grid: "Grid", checker: "Checker", rays: "Rays",
   rings: "Rings", waves: "Waves", zigzag: "Zigzag", plus: "Crosses", confetti: "Confetti",
+  tiles: "Tiles",
+  panal: "Honeycomb", rombos: "Diamonds", placa: "Tread plate", triangulos: "Triangles", escamas: "Scales",
+  ladrillo: "Brick", fibra: "Fibre", hexagonos: "Hexagons", destellos: "Sparkles", laberinto: "Maze", meandro: "Meander", terrazo: "Terrazzo",
+  // Tapiz tiles
+  truchet: "Truchet", pastillas: "Pills", bloques: "Blocks", dianas: "Targets", tejido: "Weave", colcha: "Quilt", abanicos: "Fans",
   // shapes
   circle: "Circle", squircle: "Squircle", rounded: "Rounded", square: "Square", arch: "Arch", hexagon: "Hexagon",
   scallop: "Badge", blob: "Organic",
@@ -87,7 +92,8 @@ const PAGE_EN = {
   "Patrón": "Pattern", "Tamaño": "Size", "Grosor": "Weight", "Intensidad": "Intensity", "Colores": "Colours",
   "Color 2": "Colour 2", "Color 3": "Colour 3", "Usar color 3": "Use colour 3", "Ángulo": "Angle",
   "Pulsa otra vez una paleta para probar otra combinación de sus colores.": "Tap a palette again to try another mix of its colours.",
-  "Tu imagen": "Your image", "Elegir imagen de fondo": "Choose background image", "Acabado": "Finish",
+  "Tu imagen": "Your image", "Mosaico": "Tiles", "Piezas por lado": "Tiles per side",
+  "Usa el color de fondo, los colores 2 y 3 y el resto de la última paleta que elijas.": "Uses the background colour, colours 2 and 3 and the rest of the last palette you pick.", "Elegir imagen de fondo": "Choose background image", "Acabado": "Finish",
   "Desenfoque": "Blur", "Oscurecer": "Darken", "Grano": "Grain", "Nueva variación": "New variation",
   "Forma": "Shape", "Tamaño del marco": "Frame size", "Que la cabeza sobresalga del marco": "Let the head pop out of the frame",
   "Anillo": "Ring", "Liso": "Solid", "Degradado": "Gradient", "Arcoíris": "Rainbow", "Color": "Colour",
