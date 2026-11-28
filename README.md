@@ -1,16 +1,16 @@
 # Silueta
 
-Web app para hacer fotos de perfil: recorta a la persona (o mascota, u objeto) y ponle fondo, marco, contorno y sombra.
+A web app for profile pictures: it cuts out the person (or pet, or object) and lets you add a background, frame, outline and shadow.
 
-- **Recorte automático en el navegador** con [@imgly/background-removal](https://github.com/imgly/background-removal-js) en un Web Worker: la foto no sale del dispositivo. Modelo rápido (~40 MB) o de calidad alta (~80 MB), que se descarga la primera vez y queda en caché. Las PNG que ya traen transparencia se usan tal cual.
-- **Retoque a mano**: pincel para borrar o restaurar (tamaño y dureza, deshacer), suavizar el borde y contraer o expandir el recorte.
-- **Fondo**: liso, lineal, radial, cónico, malla, 11 patrones, foto original desenfocada, tu propia imagen o transparente; 28 paletas, grano.
-- **Marco**: 8 formas (círculo, squircle, redondeado, cuadrado, arco, hexágono, sello, orgánico), tamaño, cabeza que sobresale del marco, anillo liso, en degradado o arcoíris con separación, y color exterior.
-- **Sujeto**: tamaño, giro, espejo, dos contornos tipo sticker, sombra, resplandor, B/N, duotono, brillo, contraste y saturación.
-- 12 estilos rápidos con vista previa de tu propia foto, «Sorpréndeme», vista previa a tamaño de avatar y guía circular.
-- Exporta PNG o JPG a 512, 1024 o 2048 px (en el móvil abre el menú de compartir).
-- Español e inglés según el sistema.
+- **Automatic cut-out in the browser** with [@imgly/background-removal](https://github.com/imgly/background-removal-js), running in a Web Worker: your photo never leaves your device. Fast model (~40 MB) or high quality (~80 MB), downloaded the first time and then cached. PNGs that already have transparency are used as they are.
+- **Touch-up by hand**: erase/restore brush (size, hardness, undo), soften the edge and shrink or grow the cut-out.
+- **Background**: solid, linear, radial, conic, mesh, 11 patterns, the original photo blurred, your own image or transparent; 28 palettes, grain.
+- **Frame**: 8 shapes (circle, squircle, rounded, square, arch, hexagon, badge, organic), size, head popping out of the frame, solid / gradient / rainbow ring with a gap, and outside colour.
+- **Subject**: size, rotation, mirror, two sticker-style outlines, shadow, glow, B&W, duotone, brightness, contrast and saturation.
+- 12 quick styles previewed with your own photo, "Surprise me", avatar-size previews and a circle guide.
+- Exports PNG or JPG at 512, 1024 or 2048 px (on phones it opens the share sheet).
+- English by default, with a button to switch to Spanish.
 
-Todo es HTML, CSS y JavaScript sin compilar. Código: `js/data.js` (catálogos y estilos), `js/compose.js` (dibujo), `js/cutout-worker.js` (recorte), `js/app.js` (interfaz), `js/i18n.js` (idiomas).
+Plain HTML, CSS and JavaScript, no build step. Code: `js/data.js` (catalogues and styles), `js/compose.js` (drawing), `js/cutout-worker.js` (cut-out), `js/app.js` (interface), `js/i18n.js` (languages).
 
-La librería de recorte se distribuye con licencia AGPL-3.0; su código y el de esta app son públicos.
+The cut-out library is licensed under AGPL-3.0; its source and this app's are public.

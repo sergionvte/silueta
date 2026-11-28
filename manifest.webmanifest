@@ -1,7 +1,7 @@
 {
   "name": "Silueta",
   "short_name": "Silueta",
-  "description": "Fotos de perfil con el fondo recortado, marco, contorno y sombra.",
+  "description": "Profile pictures with the background cut out, plus a frame, outline and shadow.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#100d0c",

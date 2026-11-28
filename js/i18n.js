@@ -1,10 +1,9 @@
 "use strict";
 // ---------- language ----------
-// Spanish when the visitor's system is in Spanish, English otherwise; the header button overrides it.
+// English by default; the header button switches to Spanish (remembered in this browser).
 const LANG = (() => {
-  try { const l = localStorage.getItem("silueta-lang"); if (l === "es" || l === "en") return l; } catch (e) {}
-  const pref = (navigator.languages && navigator.languages[0]) || navigator.language || "en";
-  return /^es\b/i.test(pref) ? "es" : "en";
+  try { if (localStorage.getItem("silueta-lang") === "es") return "es"; } catch (e) {}
+  return "en";
 })();
 document.documentElement.lang = LANG;
 const EN = LANG === "en";
