@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Crea fotos de perfil: recorta a la persona automáticamente y ponle fondo, marco, contorno y sombra. Todo en tu navegador.">
+<meta name="theme-color" content="#f4efea" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#100d0c" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Silueta">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Silueta</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap">
+<link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <h1>Silueta</h1>
+    <button type="button" class="ghost small lang" id="lang"></button>
+    <p>Fotos de perfil: recorta a la persona y ponle fondo, marco, contorno y sombra. La foto no sale de tu dispositivo.</p>
+  </header>
+
+  <main class="layout">
+    <section class="stage" aria-label="Vista previa">
+      <div class="stage-bar" id="barMain">
+        <label class="ghost small"><input type="file" id="file" accept="image/*">Elegir foto</label>
+        <button type="button" class="ghost small" id="retouch" disabled>Retocar recorte</button>
+        <span class="check"><input type="checkbox" id="guide"><label for="guide">Guía circular</label></span>
+        <div class="row"><button type="button" class="ghost small" id="fit">Encajar</button></div>
+      </div>
+      <div class="stage-bar tools" id="barRetouch" hidden>
+        <div class="seg" role="radiogroup" aria-label="Pincel">
+          <input type="radio" name="brush" id="brushErase" value="erase" checked><label for="brushErase">Borrar</label>
+          <input type="radio" name="brush" id="brushRestore" value="restore"><label for="brushRestore">Restaurar</label>
+        </div>
+        <div class="slider"><label for="brushSize">Pincel</label><input type="range" id="brushSize" min="4" max="160" step="1" value="40"><output for="brushSize" id="brushSizeOut">40</output></div>
+        <div class="slider"><label for="brushHard">Dureza</label><input type="range" id="brushHard" min="0" max="100" step="1" value="60"><output for="brushHard" id="brushHardOut">60</output></div>
+        <button type="button" class="ghost small" id="undo">Deshacer</button>
+        <button type="button" class="primary" id="retouchDone">Listo</button>
+      </div>
+      <div class="canvas-wrap" id="wrap">
+        <canvas id="preview" aria-label="Vista previa de la foto de perfil"></canvas>
+        <div class="guide" id="guideEl" hidden></div>
+        <div class="drop" id="drop">
+          <p>Suelta aquí una foto, pégala o elige una de tu dispositivo</p>
+          <label class="ghost"><input type="file" id="file2" accept="image/*">Elegir foto</label>
+          <p class="hint">Funciona mejor con retratos de una persona, una mascota o un objeto.</p>
+        </div>
+        <div class="busy" id="busy" hidden><span></span><p id="busyText"></p></div>
+      </div>
+      <p class="hint" id="stageHint">Arrastra para mover · rueda o pellizco para acercar</p>
+    </section>
+
+    <div class="panel">
+      <nav class="tabs" role="tablist" aria-label="Secciones">
+        <button type="button" role="tab" data-tab="photo">Foto</button>
+        <button type="button" role="tab" data-tab="bg">Fondo</button>
+        <button type="button" role="tab" data-tab="frame">Marco</button>
+        <button type="button" role="tab" data-tab="subject">Sujeto</button>
+        <button type="button" role="tab" data-tab="export">Exportar</button>
+      </nav>
+
+      <form class="panel-body" id="panel" autocomplete="off" onsubmit="return false">
+        <!-- Foto -->
+        <fieldset class="group" data-tab="photo">
+          <legend>Estilos rápidos</legend>
+          <div class="choices big" id="presets"></div>
+          <p class="hint">Cambian fondo, marco y efectos; tu foto y su posición se quedan.</p>
+        </fieldset>
+        <fieldset class="group" data-tab="photo">
+          <legend>Recorte</legend>
+          <div class="seg full" role="radiogroup" aria-label="Recorte">
+            <input type="radio" name="cutMode" id="cutAuto" value="auto" data-k="cutMode"><label for="cutAuto">Quitar fondo</label>
+            <input type="radio" name="cutMode" id="cutNone" value="none" data-k="cutMode"><label for="cutNone">Foto entera</label>
+          </div>
+          <div class="seg full" role="radiogroup" aria-label="Calidad del recorte" data-show="cutMode=auto">
+            <input type="radio" name="model" id="modelFast" value="isnet_quint8" data-k="model"><label for="modelFast">Rápido</label>
+            <input type="radio" name="model" id="modelHigh" value="isnet_fp16" data-k="model"><label for="modelHigh">Calidad alta</label>
+          </div>
+          <p class="hint" id="cutHint">La primera vez se descarga el modelo de recorte (unos 40 MB; 80 MB en calidad alta) y después queda en caché. Recortar tarda unos segundos.</p>
+        </fieldset>
+        <fieldset class="group" data-tab="photo" data-show="cutMode=auto">
+          <legend>Borde del recorte</legend>
+          <div class="slider"><label for="feather">Suavizar</label><output for="feather" id="featherOut"></output><input type="range" id="feather" data-k="feather" min="0" max="20" step="1"></div>
+          <div class="slider"><label for="choke">Contraer · expandir</label><output for="choke" id="chokeOut"></output><input type="range" id="choke" data-k="choke" min="-10" max="10" step="1"></div>
+          <div class="row"><button type="button" class="ghost small" id="retouch2" disabled>Retocar a mano</button><button type="button" class="ghost small" id="maskReset" disabled>Volver al recorte automático</button></div>
+        </fieldset>
+
+        <!-- Fondo -->
+        <fieldset class="group" data-tab="bg">
+          <legend>Fondo</legend>
+          <div class="choices" id="bgTypes"></div>
+        </fieldset>
+        <fieldset class="group" data-tab="bg" data-show="bgType=pattern">
+          <legend>Patrón</legend>
+          <div class="choices" id="patterns"></div>
+          <div class="slider"><label for="patScale">Tamaño</label><output for="patScale" id="patScaleOut"></output><input type="range" id="patScale" data-k="patScale" min="3" max="30" step="0.5"></div>
+          <div class="slider"><label for="patWeight">Grosor</label><output for="patWeight" id="patWeightOut"></output><input type="range" id="patWeight" data-k="patWeight" min="5" max="100" step="1"></div>
+          <div class="slider"><label for="patAlpha">Intensidad</label><output for="patAlpha" id="patAlphaOut"></output><input type="range" id="patAlpha" data-k="patAlpha" min="5" max="100" step="1"></div>
+        </fieldset>
+        <fieldset class="group" data-tab="bg" data-show="bgType=solid linear radial conic mesh pattern">
+          <legend>Colores</legend>
+          <div class="colors">
+            <label><input type="color" id="c1" data-k="c1"><span id="c1Label">Fondo</span></label>
+            <label data-show="bgType=linear radial conic mesh pattern"><input type="color" id="c2" data-k="c2"><span id="c2Label">Color 2</span></label>
+            <label data-show="bgType=linear radial conic mesh pattern"><input type="color" id="c3" data-k="c3"><span>Color 3</span></label>
+            <span class="check" data-show="bgType=linear radial conic mesh pattern"><input type="checkbox" id="use3" data-k="use3"><label for="use3">Usar color 3</label></span>
+          </div>
+          <div class="slider" data-show="bgType=linear conic pattern"><label for="angle">Ángulo</label><output for="angle" id="angleOut"></output><input type="range" id="angle" data-k="angle" min="0" max="360" step="1"></div>
+          <div class="palettes" id="palettes"></div>
+          <p class="hint">Pulsa otra vez una paleta para probar otra combinación de sus colores.</p>
+        </fieldset>
+        <fieldset class="group" data-tab="bg" data-show="bgType=image">
+          <legend>Tu imagen</legend>
+          <div class="row"><label class="ghost small"><input type="file" id="bgFile" accept="image/*">Elegir imagen de fondo</label><span class="hint" id="bgFileHint"></span></div>
+        </fieldset>
+        <fieldset class="group" data-tab="bg">
+          <legend>Acabado</legend>
+          <div class="slider" data-show="bgType=photo image"><label for="bgBlur">Desenfoque</label><output for="bgBlur" id="bgBlurOut"></output><input type="range" id="bgBlur" data-k="bgBlur" min="0" max="100" step="1"></div>
+          <div class="slider" data-show="bgType=photo image"><label for="bgDim">Oscurecer</label><output for="bgDim" id="bgDimOut"></output><input type="range" id="bgDim" data-k="bgDim" min="-60" max="60" step="1"></div>
+          <div class="slider"><label for="grain">Grano</label><output for="grain" id="grainOut"></output><input type="range" id="grain" data-k="grain" min="0" max="100" step="1"></div>
+          <div class="row" data-show="bgType=mesh pattern"><button type="button" class="ghost small" id="reseed">Nueva variación</button></div>
+        </fieldset>
+
+        <!-- Marco -->
+        <fieldset class="group" data-tab="frame">
+          <legend>Forma</legend>
+          <div class="choices" id="shapes"></div>
+          <div class="slider"><label for="frame">Tamaño del marco</label><output for="frame" id="frameOut"></output><input type="range" id="frame" data-k="frame" min="50" max="100" step="1"></div>
+          <span class="check"><input type="checkbox" id="popout" data-k="popout"><label for="popout">Que la cabeza sobresalga del marco</label></span>
+        </fieldset>
+        <fieldset class="group" data-tab="frame">
+          <legend>Anillo</legend>
+          <div class="slider"><label for="ringW">Grosor</label><output for="ringW" id="ringWOut"></output><input type="range" id="ringW" data-k="ringW" min="0" max="120" step="1"></div>
+          <div data-show="ringW>0" class="group-inner">
+            <div class="seg full" role="radiogroup" aria-label="Estilo del anillo">
+              <input type="radio" name="ringStyle" id="ringSolid" value="solid" data-k="ringStyle"><label for="ringSolid">Liso</label>
+              <input type="radio" name="ringStyle" id="ringGrad" value="grad" data-k="ringStyle"><label for="ringGrad">Degradado</label>
+              <input type="radio" name="ringStyle" id="ringRainbow" value="rainbow" data-k="ringStyle"><label for="ringRainbow">Arcoíris</label>
+            </div>
+            <div class="colors" data-show="ringStyle=solid grad">
+              <label><input type="color" id="ring1" data-k="ring1">Color</label>
+              <label data-show="ringStyle=grad"><input type="color" id="ring2" data-k="ring2">Color 2</label>
+            </div>
+            <div class="slider"><label for="gapW">Separación</label><output for="gapW" id="gapWOut"></output><input type="range" id="gapW" data-k="gapW" min="0" max="80" step="1"></div>
+            <div class="colors" data-show="gapW>0"><label><input type="color" id="gapColor" data-k="gapColor">Color de la separación</label><span class="check"><input type="checkbox" id="gapClear" data-k="gapClear"><label for="gapClear">Transparente</label></span></div>
+          </div>
+        </fieldset>
+        <fieldset class="group" data-tab="frame">
+          <legend>Fuera de la forma</legend>
+          <div class="seg full" role="radiogroup" aria-label="Fuera de la forma">
+            <input type="radio" name="outside" id="outClear" value="clear" data-k="outside"><label for="outClear">Transparente</label>
+            <input type="radio" name="outside" id="outColor" value="color" data-k="outside"><label for="outColor">Color</label>
+          </div>
+          <div class="colors" data-show="outside=color"><label><input type="color" id="outsideColor" data-k="outsideColor">Color exterior</label></div>
+        </fieldset>
+
+        <!-- Sujeto -->
+        <fieldset class="group" data-tab="subject">
+          <legend>Posición</legend>
+          <div class="slider"><label for="scale">Tamaño</label><output for="scale" id="scaleOut"></output><input type="range" id="scale" data-k="scale" min="20" max="250" step="1"></div>
+          <div class="slider"><label for="rot">Giro</label><output for="rot" id="rotOut"></output><input type="range" id="rot" data-k="rot" min="-180" max="180" step="1"></div>
+          <div class="row">
+            <span class="check"><input type="checkbox" id="flip" data-k="flip"><label for="flip">Espejo</label></span>
+            <button type="button" class="ghost small" id="fit2">Encajar</button>
+            <button type="button" class="ghost small" id="center">Centrar</button>
+          </div>
+        </fieldset>
+        <fieldset class="group" data-tab="subject">
+          <legend>Contorno</legend>
+          <div class="slider"><label for="outlineW">Grosor</label><output for="outlineW" id="outlineWOut"></output><input type="range" id="outlineW" data-k="outlineW" min="0" max="60" step="1"></div>
+          <div class="colors" data-show="outlineW>0"><label><input type="color" id="outlineColor" data-k="outlineColor">Color</label></div>
+          <div class="slider" data-show="outlineW>0"><label for="outline2W">Segundo contorno</label><output for="outline2W" id="outline2WOut"></output><input type="range" id="outline2W" data-k="outline2W" min="0" max="60" step="1"></div>
+          <div class="colors" data-show="outline2W>0"><label><input type="color" id="outline2Color" data-k="outline2Color">Color</label></div>
+        </fieldset>
+        <fieldset class="group" data-tab="subject">
+          <legend>Sombra y brillo</legend>
+          <div class="slider"><label for="shadow">Sombra</label><output for="shadow" id="shadowOut"></output><input type="range" id="shadow" data-k="shadow" min="0" max="100" step="1"></div>
+          <div class="slider" data-show="shadow>0"><label for="shadowY">Distancia</label><output for="shadowY" id="shadowYOut"></output><input type="range" id="shadowY" data-k="shadowY" min="-60" max="60" step="1"></div>
+          <div class="colors" data-show="shadow>0"><label><input type="color" id="shadowColor" data-k="shadowColor">Color de la sombra</label></div>
+          <div class="slider"><label for="glow">Resplandor</label><output for="glow" id="glowOut"></output><input type="range" id="glow" data-k="glow" min="0" max="100" step="1"></div>
+          <div class="colors" data-show="glow>0"><label><input type="color" id="glowColor" data-k="glowColor">Color del resplandor</label></div>
+        </fieldset>
+        <fieldset class="group" data-tab="subject">
+          <legend>Color</legend>
+          <div class="seg full" role="radiogroup" aria-label="Tono">
+            <input type="radio" name="tone" id="toneColor" value="color" data-k="tone"><label for="toneColor">Color</label>
+            <input type="radio" name="tone" id="toneGray" value="gray" data-k="tone"><label for="toneGray">B/N</label>
+            <input type="radio" name="tone" id="toneDuo" value="duo" data-k="tone"><label for="toneDuo">Duotono</label>
+          </div>
+          <div class="colors" data-show="tone=duo">
+            <label><input type="color" id="duo1" data-k="duo1">Sombras</label>
+            <label><input type="color" id="duo2" data-k="duo2">Luces</label>
+          </div>
+          <div class="slider"><label for="bright">Brillo</label><output for="bright" id="brightOut"></output><input type="range" id="bright" data-k="bright" min="50" max="150" step="1"></div>
+          <div class="slider"><label for="contrast">Contraste</label><output for="contrast" id="contrastOut"></output><input type="range" id="contrast" data-k="contrast" min="50" max="150" step="1"></div>
+          <div class="slider" data-show="tone=color"><label for="sat">Saturación</label><output for="sat" id="satOut"></output><input type="range" id="sat" data-k="sat" min="0" max="200" step="1"></div>
+          <div class="row"><button type="button" class="ghost small" id="colorReset">Restablecer color</button></div>
+        </fieldset>
+
+        <!-- Exportar -->
+        <fieldset class="group" data-tab="export">
+          <legend>Archivo</legend>
+          <div class="seg full" role="radiogroup" aria-label="Tamaño">
+            <input type="radio" name="exportSize" id="size512" value="512" data-k="exportSize"><label for="size512">512 px</label>
+            <input type="radio" name="exportSize" id="size1024" value="1024" data-k="exportSize"><label for="size1024">1024 px</label>
+            <input type="radio" name="exportSize" id="size2048" value="2048" data-k="exportSize"><label for="size2048">2048 px</label>
+          </div>
+          <div class="seg full" role="radiogroup" aria-label="Formato">
+            <input type="radio" name="fmt" id="fmtPng" value="png" data-k="fmt"><label for="fmtPng">PNG</label>
+            <input type="radio" name="fmt" id="fmtJpg" value="jpg" data-k="fmt"><label for="fmtJpg">JPG</label>
+          </div>
+          <p class="hint" data-show="fmt=jpg">JPG no admite transparencia: lo transparente se rellena con el color exterior.</p>
+        </fieldset>
+        <fieldset class="group" data-tab="export">
+          <legend>Así se verá</legend>
+          <div class="profile"><canvas id="pv56" width="112" height="112"></canvas><div><b>Tu nombre</b><span>@usuario · hace 2 min</span></div></div>
+          <div class="previews">
+            <figure><canvas id="pv128" width="256" height="256" style="width:128px;height:128px"></canvas>128</figure>
+            <figure><canvas id="pv64" width="128" height="128" style="width:64px;height:64px"></canvas>64</figure>
+            <figure><canvas id="pv40" width="80" height="80" style="width:40px;height:40px"></canvas>40</figure>
+            <figure><canvas id="pvSq" class="sq" width="128" height="128" style="width:64px;height:64px"></canvas>64 ▢</figure>
+          </div>
+        </fieldset>
+
+        <div class="actions">
+          <button type="button" class="primary" id="save">Guardar PNG</button>
+          <button type="button" class="ghost" id="reseed2" title="Nueva variación del fondo">Variar</button>
+          <button type="button" class="ghost" id="random" title="Combinación aleatoria">Sorpréndeme</button>
+        </div>
+        <p class="status" id="status" aria-live="polite"></p>
+      </form>
+    </div>
+  </main>
+  <p class="hint credit">El recorte usa <a href="https://github.com/imgly/background-removal-js">@imgly/background-removal</a> (AGPL-3.0) y se ejecuta en tu navegador. <a href="https://github.com/sergionvte/silueta">Código</a></p>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-card">
+    <img id="sheetImg" alt="Foto de perfil generada">
+    <p>Mantén pulsada la imagen y elige «Guardar en Fotos» (o clic derecho › Guardar imagen).</p>
+    <button type="button" class="ghost" id="sheetClose">Cerrar</button>
+  </div>
+</div>
+
+<script src="js/i18n.js?v=1"></script>
+<script src="js/data.js?v=1"></script>
+<script src="js/compose.js?v=1"></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>
