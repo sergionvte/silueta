@@ -3,6 +3,7 @@
 A web app for profile pictures: it cuts out the person (or pet, or object) and lets you add a background, frame, outline and shadow.
 
 - **Automatic cut-out in the browser** with [@imgly/background-removal](https://github.com/imgly/background-removal-js), running in a Web Worker: your photo never leaves your device. Fast model (~40 MB) or high quality (~80 MB), downloaded the first time and then cached. PNGs that already have transparency are used as they are.
+- **Clean edges** (on by default): after the cut-out, low-confidence parts such as an arm are firmed up, leftover background blobs are dropped, and edge pixels are keyed against the local background colour and colour-unmixed, so the original background no longer shows as a halo.
 - **Touch-up by hand**: erase/restore brush (size, hardness, undo), soften the edge and shrink or grow the cut-out.
 - **Background**: solid, linear, radial, conic, mesh, 11 patterns, the original photo blurred, your own image or transparent; 28 palettes, grain.
 - **Frame**: 8 shapes (circle, squircle, rounded, square, arch, hexagon, badge, organic), size, head popping out of the frame, solid / gradient / rainbow ring with a gap, and outside colour.

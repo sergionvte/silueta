@@ -352,3 +352,104 @@ function maskBBox(mask) {
   if (x1 < 0) return { x: 0, y: 0, w, h, bottom: true };
   return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1, bottom: y1 >= h - 3 };
 }
+
+// ---------- cleaning the model's mask (once, right after the cut-out) ----------
+function smooth01(lo, hi, v) { const t = Math.min(1, Math.max(0, (v - lo) / (hi - lo))); return t * t * (3 - 2 * t); }
+function blurF(src, w, h, r) {
+  if (r < 1) return src;
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h), d = 2 * r + 1;
+  for (let y = 0; y < h; y++) {
+    const o = y * w; let s = 0;
+    for (let i = -r; i <= r; i++) s += src[o + Math.min(w - 1, Math.max(0, i))];
+    for (let x = 0; x < w; x++) { tmp[o + x] = s / d; s += src[o + Math.min(w - 1, x + r + 1)] - src[o + Math.max(0, x - r)]; }
+  }
+  for (let x = 0; x < w; x++) {
+    let s = 0;
+    for (let i = -r; i <= r; i++) s += tmp[Math.min(h - 1, Math.max(0, i)) * w + x];
+    for (let y = 0; y < h; y++) { out[y * w + x] = s / d; s += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x]; }
+  }
+  return out;
+}
+const blur2 = (a, w, h, r) => blurF(blurF(a, w, h, r), w, h, r);
+
+// Normalised blur: average of `vals` (arrays) where weight wt is 1, spread over radius r. Returns [...avgs, coverage].
+function spreadAvg(vals, wt, w, h, r) {
+  const n = w * h, cov = blur2(wt, w, h, r);
+  return [...vals.map((v) => { const f = new Float32Array(n); for (let i = 0; i < n; i++) f[i] = v[i] * wt[i]; return blur2(f, w, h, r); }), cov];
+}
+
+// Post-process the model's mask once, right after the cut-out. Returns { mask, fg }:
+// 1) Levels: low-confidence body parts (an arm, a shoulder) become solid, faint haze disappears.
+// 2) Islands: blobs not connected to a sizeable part of the subject (leftover background) are dropped.
+// 3) Edge keying: near the edge, pixels that look like the local background colour lose opacity (the light halo).
+// 4) Colour: mixed edge pixels are "unmixed" from that background colour, or repainted from the subject's interior.
+function refineCutout(photo, mask) {
+  const w = photo.width, h = photo.height, n = w * h, sc = Math.max(w, h) / 1000;
+  const pd = photo.getContext("2d").getImageData(0, 0, w, h), p = pd.data;
+  const md = mask.getContext("2d").getImageData(0, 0, w, h), m = md.data;
+  const a = new Float32Array(n), a0 = new Float32Array(n);
+  for (let i = 0; i < n; i++) { a0[i] = m[i * 4 + 3] / 255; a[i] = smooth01(0.1, 0.6, a0[i]); }
+
+  // islands (4-connected, alpha ≥ 0.16)
+  const label = new Int32Array(n), sizes = [0], stack = new Int32Array(n), on = (i) => a[i] >= 0.16 && !label[i];
+  for (let s0 = 0; s0 < n; s0++) {
+    if (!on(s0)) continue;
+    const L = sizes.length; let top = 0, size = 0;
+    stack[top++] = s0; label[s0] = L;
+    while (top) {
+      const i = stack[--top], x = i % w; size++;
+      if (x > 0 && on(i - 1)) { label[i - 1] = L; stack[top++] = i - 1; }
+      if (x < w - 1 && on(i + 1)) { label[i + 1] = L; stack[top++] = i + 1; }
+      if (i >= w && on(i - w)) { label[i - w] = L; stack[top++] = i - w; }
+      if (i < n - w && on(i + w)) { label[i + w] = L; stack[top++] = i + w; }
+    }
+    sizes.push(size);
+  }
+  const keepMin = Math.max(Math.max(...sizes) * 0.03, n * 0.0004), kept = new Float32Array(n);
+  for (let i = 0; i < n; i++) kept[i] = label[i] && sizes[label[i]] >= keepMin ? 1 : 0;
+  const nearKept = blurF(kept, w, h, Math.max(2, Math.round(2.5 * sc)));
+  for (let i = 0; i < n; i++) if (!kept[i] && (label[i] || nearKept[i] <= 0)) a[i] = 0;
+  // Where the model had some belief, close to the kept subject, a pixel that clearly isn't background may be raised.
+  const zone = blurF(kept, w, h, Math.max(4, Math.round(12 * sc)));
+  const canRaise = new Uint8Array(n);
+  for (let i = 0; i < n; i++) canRaise[i] = a0[i] > 0.02 && zone[i] > 0 && !(label[i] && !kept[i]) ? 1 : 0;
+
+  // local background colour (from pixels clearly away from the subject) and its spread
+  const R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n), L2 = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const j = i * 4; R[i] = p[j]; G[i] = p[j + 1]; B[i] = p[j + 2]; const l = 0.3 * R[i] + 0.59 * G[i] + 0.11 * B[i]; L2[i] = l * l; }
+  const near = blur2(a, w, h, Math.max(1, Math.round(4 * sc)));
+  const wb = new Float32Array(n), wf = new Float32Array(n);
+  for (let i = 0; i < n; i++) { wb[i] = near[i] < 0.01 && a0[i] < 0.02 ? 1 : 0; wf[i] = near[i] > 0.985 ? 1 : 0; }
+  const rb = Math.max(4, Math.round(18 * sc)), rf = Math.max(2, Math.round(5 * sc));
+  const B1 = spreadAvg([R, G, B, L2], wb, w, h, rb), B2 = spreadAvg([R, G, B, L2], wb, w, h, rb * 4);
+  const F1 = spreadAvg([R, G, B], wf, w, h, rf), F2 = spreadAvg([R, G, B], wf, w, h, rf * 5);
+
+  const edge = blur2(a, w, h, Math.max(1, Math.round(2 * sc)));
+  for (let i = 0; i < n; i++) {
+    let al = a[i];
+    if ((al <= 0.004 && !canRaise[i]) || (al >= 0.995 && edge[i] >= 0.995)) { m[i * 4 + 3] = al * 255; continue; }
+    const j = i * 4, I = [p[j], p[j + 1], p[j + 2]];
+    const Bs = B1[4][i] > 0.02 ? B1 : B2[4][i] > 1e-4 ? B2 : null;
+    let bg = null;
+    if (Bs) {
+      const c = Bs[4][i]; bg = [Bs[0][i] / c, Bs[1][i] / c, Bs[2][i] / c];
+      const lm = 0.3 * bg[0] + 0.59 * bg[1] + 0.11 * bg[2], std = Math.sqrt(Math.max(0, Bs[3][i] / c - lm * lm));
+      const d = Math.hypot(I[0] - bg[0], I[1] - bg[1], I[2] - bg[2]), lo = 8 + 1.5 * std;
+      const key = smooth01(lo, lo + 35, d), trust = 1 - smooth01(18, 40, std);
+      al -= trust * Math.max(0, al - key);
+      if (canRaise[i]) al += trust * Math.max(0, key * smooth01(0.02, 0.2, a0[i]) - al);
+    }
+    const Fs = F1[3][i] > 0.02 ? F1 : F2[3][i] > 1e-4 ? F2 : null;
+    const fl = Fs ? [Fs[0][i] / Fs[3][i], Fs[1][i] / Fs[3][i], Fs[2][i] / Fs[3][i]] : I;
+    const mixT = smooth01(0.2, 0.65, al);
+    for (let c = 0; c < 3; c++) {
+      const un = bg ? Math.min(255, Math.max(0, (I[c] - (1 - al) * bg[c]) / Math.max(al, 0.05))) : I[c] * 0.5 + fl[c] * 0.5;
+      p[j + c] = fl[c] + (un - fl[c]) * mixT;
+    }
+    m[i * 4 + 3] = al < 0.03 ? 0 : al * 255;
+  }
+  for (let i = 0; i < n; i++) m[i * 4] = m[i * 4 + 1] = m[i * 4 + 2] = 255;
+  mask.getContext("2d").putImageData(md, 0, 0);
+  const fg = makeCanvas(w, h); fg.getContext("2d").putImageData(pd, 0, 0);
+  return { mask, fg };
+}

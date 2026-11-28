@@ -13,6 +13,7 @@ const STR = {
   loadingLib: ["Preparando el recorte…", "Getting the cut-out ready…"],
   downloading: [(p) => `Descargando modelo… ${p}%`, (p) => `Downloading model… ${p}%`],
   cutting: [(s) => `Recortando… ${s} s`, (s) => `Cutting out… ${s} s`],
+  cleaning: ["Limpiando bordes…", "Cleaning up the edges…"],
   cutDone: ["Fondo quitado. Arrastra para colocar y retoca si hace falta.", "Background removed. Drag to place it and touch up if needed."],
   cutAlpha: ["La imagen ya era transparente: se usa tal cual.", "The image was already transparent: using it as is."],
   cutFail: ["No se pudo quitar el fondo (¿sin conexión la primera vez?). Se usa la foto entera.", "Couldn't remove the background (offline the first time?). Using the whole photo."],
@@ -81,7 +82,8 @@ const PAGE_EN = {
   "La primera vez se descarga el modelo de recorte (unos 40 MB; 80 MB en calidad alta) y después queda en caché. Recortar tarda unos segundos.":
     "The first time, the cut-out model is downloaded (about 40 MB; 80 MB for high quality) and then cached. Cutting out takes a few seconds.",
   "Borde del recorte": "Cut-out edge", "Suavizar": "Soften", "Contraer · expandir": "Shrink · grow",
-  "Retocar a mano": "Touch up by hand", "Volver al recorte automático": "Back to automatic cut-out",
+  "Retocar a mano": "Touch up by hand",
+  "Limpiar bordes: quita el halo del fondo original": "Clean edges: removes the halo from the original background", "Volver al recorte automático": "Back to automatic cut-out",
   "Patrón": "Pattern", "Tamaño": "Size", "Grosor": "Weight", "Intensidad": "Intensity", "Colores": "Colours",
   "Color 2": "Colour 2", "Color 3": "Colour 3", "Usar color 3": "Use colour 3", "Ángulo": "Angle",
   "Pulsa otra vez una paleta para probar otra combinación de sus colores.": "Tap a palette again to try another mix of its colours.",

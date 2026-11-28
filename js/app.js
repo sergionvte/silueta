@@ -3,7 +3,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const MAX_PHOTO = 1600;
-  const SAVED_KEYS = STYLE_KEYS.concat(["cutMode", "model", "exportSize", "fmt"]);
+  const SAVED_KEYS = STYLE_KEYS.concat(["cutMode", "model", "cleanEdges", "exportSize", "fmt"]);
   const CUT_KEYS = new Set(["feather", "choke", "tone", "duo1", "duo2", "bright", "contrast", "sat"]);
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -11,7 +11,7 @@
 
   const S = loadState();
   const A = { photo: null, cut: null, bbox: null, bgImage: null };
-  let autoMask = null, mask = null, placeholder = true, worker = null, small = null;
+  let autoMask = null, rawMask = null, refined = null, mask = null, placeholder = true, worker = null, small = null;
   let undoStack = [], retouch = false, tab = "photo", cursor = null;
   const cv = $("preview"), ctx = cv.getContext("2d");
   let PN = 1024;
@@ -57,7 +57,8 @@
 
   function rebuildCut(fast) {
     if (!A.photo) return;
-    A.cut = buildCut(A.photo, S.cutMode === "auto" && !placeholder ? mask : null, S, fast);
+    const auto = S.cutMode === "auto" && !placeholder;
+    A.cut = buildCut(auto && A.fg ? A.fg : A.photo, auto ? mask : null, S, fast);
     if (!fast) { small = null; scheduleThumbs(); }
     draw();
   }
@@ -108,7 +109,7 @@
     let img;
     try { img = await readImage(file); } catch (e) { setStatus(t("readFail")); return; }
     if (retouch) exitRetouch();
-    A.photo = toCanvas(img, MAX_PHOTO); placeholder = false; autoMask = mask = null; undoStack = [];
+    A.photo = toCanvas(img, MAX_PHOTO); A.fg = null; placeholder = false; autoMask = rawMask = refined = mask = null; undoStack = [];
     $("drop").hidden = true;
     if (hasTransparency(A.photo)) {
       autoMask = cloneCanvas(A.photo); mask = cloneCanvas(autoMask);
@@ -137,7 +138,7 @@
     const tick = setInterval(() => { if (phase === "cut") busy(true, t("cutting", Math.round((performance.now() - t0) / 1000))); }, 500);
     try {
       const blob = await new Promise((r) => A.photo.toBlob(r, "image/jpeg", 0.95));
-      worker = worker || new Worker("js/cutout-worker.js?v=1", { type: "module" });
+      worker = worker || new Worker("js/cutout-worker.js?v=3", { type: "module" });
       const out = await new Promise((resolve, reject) => {
         worker.onerror = (e) => { worker.terminate(); worker = null; reject(e.message || "worker"); };
         worker.onmessage = ({ data }) => {
@@ -153,11 +154,26 @@
       const fg = await readImage(out), m = makeCanvas(A.photo.width, A.photo.height);
       m.getContext("2d").drawImage(fg, 0, 0, m.width, m.height);
       const bb = maskBBox(m);
-      if (bb.w === m.width && bb.h === m.height && !bb.x && !bb.y && bb.bottom && !hasTransparency(m)) { autoMask = mask = null; setStatus(t("noSubject")); }
-      else { autoMask = m; mask = cloneCanvas(m); setStatus(t("cutDone")); }
+      if (bb.w === m.width && bb.h === m.height && !bb.x && !bb.y && bb.bottom && !hasTransparency(m)) { autoMask = rawMask = refined = mask = null; setStatus(t("noSubject")); }
+      else {
+        phase = "clean"; busy(true, t("cleaning"));
+        await new Promise((r) => setTimeout(r, 30));
+        rawMask = m; refined = refineCutout(A.photo, cloneCanvas(m)); useCleanMask(false);
+        setStatus(t("cutDone"));
+      }
     } catch (e) {
-      console.error(e); autoMask = mask = null; setStatus(t("cutFail"));
+      console.error(e); autoMask = rawMask = refined = mask = null; setStatus(t("cutFail"));
     } finally { clearInterval(tick); busy(false); }
+  }
+
+  // Switch between the model's raw mask and the cleaned one (edges keyed against the background, colours unmixed).
+  function useCleanMask(rebuild) {
+    if (!rawMask) return;
+    if (mask && rebuild) pushUndo();
+    autoMask = S.cleanEdges ? refined.mask : rawMask;
+    A.fg = S.cleanEdges ? refined.fg : null;
+    mask = cloneCanvas(autoMask);
+    if (rebuild) rebuildCut(false);
   }
 
   function placeholderPhoto() {
@@ -280,7 +296,8 @@
       newSubject();
     } else if (k === "model" && !placeholder && S.cutMode === "auto" && A.photo && $("busy").hidden) {
       await segment(); newSubject();
-    } else if (CUT_KEYS.has(k)) queueCut(k === "feather" || k === "choke");
+    } else if (k === "cleanEdges") useCleanMask(true);
+    else if (CUT_KEYS.has(k)) queueCut(k === "feather" || k === "choke");
     if (k === "popout") fit();
     if (k === "bgType" || k === "fmt") syncInputs(); else applyVisibility();
     draw(); saveState(); scheduleThumbs();
@@ -324,7 +341,7 @@
     const s = Math.min(1, 320 / Math.max(A.photo.width, A.photo.height));
     const sc = (src) => { const c = makeCanvas(Math.max(1, Math.round(src.width * s)), Math.max(1, Math.round(src.height * s))); c.getContext("2d").drawImage(src, 0, 0, c.width, c.height); return c; };
     const b = A.bbox;
-    small = { photo: sc(A.photo), mask: S.cutMode === "auto" && mask && !placeholder ? sc(mask) : null, bbox: { ...b, x: b.x * s, y: b.y * s, w: b.w * s, h: b.h * s }, bgImage: A.bgImage };
+    small = { photo: sc(S.cutMode === "auto" && A.fg ? A.fg : A.photo), mask: S.cutMode === "auto" && mask && !placeholder ? sc(mask) : null, bbox: { ...b, x: b.x * s, y: b.y * s, w: b.w * s, h: b.h * s }, bgImage: A.bgImage };
     return small;
   }
   PRESETS.forEach((p) => {

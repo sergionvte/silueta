@@ -47,7 +47,7 @@ const SHAPE_LIST = [
 
 // Everything the user can tweak. Keys match the data-k attributes in index.html.
 const DEFAULTS = {
-  cutMode: "auto", model: "isnet_quint8", feather: 0, choke: 0,
+  cutMode: "auto", model: "isnet_quint8", cleanEdges: true, feather: 0, choke: 0,
   bgType: "solid", c1: "#f2a65a", c2: "#e8632c", c3: "#2a9d8f", use3: false, angle: 135,
   pattern: "dots", patScale: 9, patWeight: 40, patAlpha: 35, bgBlur: 50, bgDim: 0, grain: 0, seed: 7,
   shape: "circle", frame: 100, popout: false, outside: "clear", outsideColor: "#ffffff",
@@ -60,7 +60,7 @@ const DEFAULTS = {
 };
 // Keys a quick style or "Surprise me" may change (not the photo, its position, the cut-out or the export).
 const STYLE_KEYS = Object.keys(DEFAULTS).filter((k) =>
-  !["cutMode", "model", "feather", "choke", "scale", "x", "y", "rot", "flip", "exportSize", "fmt"].includes(k));
+  !["cutMode", "model", "cleanEdges", "feather", "choke", "scale", "x", "y", "rot", "flip", "exportSize", "fmt"].includes(k));
 
 const PRESETS = [
   ["clasico", "Clásico", { bgType: "solid", c1: "#f2a65a" }],
