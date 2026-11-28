@@ -21,6 +21,7 @@
     try {
       const s = JSON.parse(localStorage.getItem("silueta-style") || "null");
       if (s) for (const k of SAVED_KEYS) if (k in s && typeof s[k] === typeof DEFAULTS[k]) o[k] = s[k];
+      if (!Array.isArray(o.inks) || !o.inks.length || o.inks.some((c) => !/^#[0-9a-f]{6}$/i.test(c))) o.inks = DEFAULTS.inks.slice();
     } catch (e) {}
     return o;
   }
@@ -138,7 +139,7 @@
     const tick = setInterval(() => { if (phase === "cut") busy(true, t("cutting", Math.round((performance.now() - t0) / 1000))); }, 500);
     try {
       const blob = await new Promise((r) => A.photo.toBlob(r, "image/jpeg", 0.95));
-      worker = worker || new Worker("js/cutout-worker.js?v=5", { type: "module" });
+      worker = worker || new Worker("js/cutout-worker.js?v=6", { type: "module" });
       const out = await new Promise((resolve, reject) => {
         worker.onerror = (e) => { worker.terminate(); worker = null; reject(e.message || "worker"); };
         worker.onmessage = ({ data }) => {
@@ -275,6 +276,7 @@
     $("c1Label").textContent = pat || flat ? t("base") : t("color1");
     $("c2Label").textContent = pat ? t("patColor") : t("color2");
     $("save").textContent = t("save", S.fmt.toUpperCase());
+    buildInks();
     applyVisibility();
   }
   function applyVisibility() {
@@ -373,11 +375,31 @@
     b.addEventListener("click", () => {
       const n = (palTurn[id] = (palTurn[id] ?? -1) + 1), L = cols.length;
       const i1 = (1 + n * 2) % L, i2 = (L - 2 + n * 3) % L, i3 = (Math.floor(L / 2) + n) % L;
-      Object.assign(S, { pal: id, c1: cols[i1], c2: cols[i2 === i1 ? (i2 + 1) % L : i2], c3: cols[i3] });
-      ["c1", "c2", "c3"].forEach(syncOne); draw(); saveState(); scheduleThumbs();
+      Object.assign(S, { c1: cols[i1], c2: cols[i2 === i1 ? (i2 + 1) % L : i2], c3: cols[i3] });
+      // Tile colours: the rest of the palette, starting at a different colour on each tap.
+      const rest = cols.filter((c, k) => k !== i1);
+      S.inks = rest.map((c, k) => rest[(k + n) % rest.length]).slice(0, 8);
+      ["c1", "c2", "c3"].forEach(syncOne); buildInks(); draw(); saveState(); scheduleThumbs();
     });
     $("palettes").append(b);
   });
+  // Tile colours editor: one colour input per ink, 1–8 inks.
+  function buildInks() {
+    const box = $("inks"); box.textContent = "";
+    S.inks.forEach((c, i) => {
+      const inp = document.createElement("input"); inp.type = "color"; inp.value = c; inp.setAttribute("aria-label", t("ink", i + 1));
+      inp.addEventListener("input", () => { S.inks = S.inks.map((v, j) => (j === i ? inp.value : v)); draw(); saveState(); scheduleThumbs(); });
+      box.append(inp);
+    });
+    $("inkAdd").disabled = S.inks.length >= 8; $("inkRemove").disabled = S.inks.length <= 1;
+  }
+  const inksChanged = () => { buildInks(); draw(); saveState(); scheduleThumbs(); };
+  $("inkAdd").addEventListener("click", () => {
+    const h = Math.floor(Math.random() * 360), s = 0.55 + Math.random() * 0.3, l = 0.45 + Math.random() * 0.2;
+    const f = (n) => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
+    S.inks = [...S.inks, `#${f(0)}${f(8)}${f(4)}`]; inksChanged();
+  });
+  $("inkRemove").addEventListener("click", () => { S.inks = S.inks.slice(0, -1); inksChanged(); });
   let thumbT = 0;
   function scheduleThumbs() {
     clearTimeout(thumbT);
@@ -428,7 +450,7 @@
     const R = Math.random;
     const popout = R() < 0.25;
     Object.assign(S, {
-      pal: P0[0], tile: pick(TILES)[0], tiles: 3 + Math.floor(R() * 6),
+      inks: sh.slice(1, 7), tile: pick(TILES)[0], tiles: 3 + Math.floor(R() * 6),
       bgType: pick(["solid", "linear", "radial", "conic", "mesh", "pattern", "pattern", "tiles", "tiles"].concat(placeholder ? [] : ["photo"])),
       c1: sh[0], c2: sh[1], c3: sh[2] || sh[0], use3: R() < 0.5, angle: Math.floor(R() * 360),
       pattern: pick(PATTERNS)[0], patScale: 5 + Math.round(R() * 11), patWeight: 25 + Math.round(R() * 50), patAlpha: 25 + Math.round(R() * 55),

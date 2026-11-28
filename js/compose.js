@@ -564,14 +564,8 @@ function tapizPattern(ctx, id, N, c0, r) {
   }
 }
 
-// Inks for the tiles: colours 2 and 3, the rest of the last palette picked, and tints if there are too few.
-function tileInks(S) {
-  const inks = [S.c2, S.c3];
-  const pal = PALETTES.find(([id]) => id === S.pal);
-  if (pal) for (const c of pal[2]) if (c.toLowerCase() !== S.c1.toLowerCase() && !inks.includes(c)) inks.push(c);
-  if (inks.length < 4) inks.push(mix(S.c2, S.c3, 0.5), mix(S.c1, S.c2, 0.5));
-  return inks;
-}
+// Inks for the tiles: the user's tile colours (colour 1 is the base underneath).
+function tileInks(S) { return Array.isArray(S.inks) && S.inks.length ? S.inks : [S.c2, S.c3]; }
 // Tapiz "Material" designs on an N×N square with S.tiles cells across; colour 1 is the base.
 function drawTiles(ctx, N, S) {
   const g = N / S.tiles, inks = tileInks(S), rng = mulberry32(S.seed * 9973 + 17), ov = 0.5;
