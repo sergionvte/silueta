@@ -214,3 +214,9 @@ label.ghost.small { padding: 7px 11px; font-weight: 500; font-size: 0.85rem; }
 button.pal { font: inherit; text-align: left; color: inherit; }
 .actions button { white-space: nowrap; }
 @media (max-width: 420px) { .actions button { padding: 12px 12px; font-size: 0.92rem; } }
+
+/* Es una app, no un documento: sin selección de texto ni zoom por pellizco o doble toque en móvil.
+   Los campos de formulario siguen siendo editables y seleccionables. */
+html { touch-action: pan-x pan-y; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, select, [contenteditable] { -webkit-user-select: text; user-select: text; }
