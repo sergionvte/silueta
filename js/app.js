@@ -35,11 +35,50 @@
   function setStatus(msg) { $("status").textContent = msg || ""; }
   function busy(on, text) { $("busy").hidden = !on; if (text) $("busyText").textContent = text; }
 
+  // ---------- art backgrounds (Tapiz's designs, rendered in workers) ----------
+  // One worker for the preview and exports, one for thumbnails, so a grid of thumbnails never
+  // holds up the preview. Results are cached by design + colours + size.
+  function artPool(url) {
+    const w = new Worker(url), wait = new Map(); let seq = 0;
+    w.onmessage = ({ data }) => { const p = wait.get(data.id); if (!p) return; wait.delete(data.id); data.bmp ? p.res(data.bmp) : p.rej(new Error(data.error)); };
+    return (N, st) => new Promise((res, rej) => { const id = ++seq; wait.set(id, { res, rej }); w.postMessage({ id, N, st }); });
+  }
+  const artMain = artPool("js/art-worker.js?v=8"), artThumbs = artPool("js/art-worker.js?v=8");
+  const artCache = new Map();
+  const lumOf = (h) => { const [r, g, b] = hexRgb(h); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+  function tapizSt(P, id) {
+    const custom = [P.c1, ...P.inks];
+    return { style: ART_ABSTRACT.has(id) ? "abstract" : "gradient", abstract: id, gradient: id, palette: "custom", custom, layers: custom.length,
+      theme: lumOf(P.c1) < 0.5 ? "dark" : "light", base: P.c1, size: P.artScale, seed: P.seed, grain: 0, dp: {}, panX: 0, panY: 0 };
+  }
+  // A promise for the design's bitmap at N×N; `.bmp` is set on it once it is ready.
+  function artBitmap(P, N, id = P.art, pool = artMain) {
+    const key = JSON.stringify([id, N, P.c1, P.inks, P.artScale, P.seed]);
+    let p = artCache.get(key);
+    if (!p) {
+      p = pool(N, tapizSt(P, id));
+      p.then((b) => { p.bmp = b; }, () => artCache.delete(key));
+      artCache.set(key, p);
+      if (artCache.size > 80) artCache.delete(artCache.keys().next().value);
+    }
+    return p;
+  }
+  // Preview: show the newest ready bitmap; ask for one design at a time so slider drags don't pile up.
+  let artBusy = false;
+  function previewArt() {
+    const p = artBitmap(S, Math.min(PN, 1000));
+    if (p.bmp) { A.artBmp = p.bmp; return; }
+    if (artBusy) return;
+    artBusy = true;
+    p.then((b) => { A.artBmp = b; }, () => {}).finally(() => { artBusy = false; draw(); scheduleThumbs(); });
+  }
+
   // ---------- rendering ----------
   let raf = 0;
   function draw() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); }
   function render() {
     if (!A.cut) return;
+    if (S.bgType === "art") previewArt();
     compose(ctx, PN, S, A, { retouch });
     if (retouch && cursor) {
       const r = (+$("brushSize").value / 2) * (PN / cv.clientWidth);
@@ -139,7 +178,7 @@
     const tick = setInterval(() => { if (phase === "cut") busy(true, t("cutting", Math.round((performance.now() - t0) / 1000))); }, 500);
     try {
       const blob = await new Promise((r) => A.photo.toBlob(r, "image/jpeg", 0.95));
-      worker = worker || new Worker("js/cutout-worker.js?v=6", { type: "module" });
+      worker = worker || new Worker("js/cutout-worker.js?v=8", { type: "module" });
       const out = await new Promise((resolve, reject) => {
         worker.onerror = (e) => { worker.terminate(); worker = null; reject(e.message || "worker"); };
         worker.onmessage = ({ data }) => {
@@ -260,12 +299,15 @@
     bright: (v) => v + "%", contrast: (v) => v + "%", sat: (v) => v + "%", patScale: (v) => v + "%",
     choke: (v) => (v > 0 ? "+" : "") + v,
   };
+  // Range sliders paint their filled part from --p (see styles.css).
+  function fillRange(el) { el.style.setProperty("--p", `${((el.value - el.min) / (el.max - el.min)) * 100}%`); }
+  document.querySelectorAll('input[type="range"]').forEach((el) => { fillRange(el); el.addEventListener("input", () => fillRange(el)); });
   function syncOne(k) {
     document.querySelectorAll(`[data-k="${k}"]`).forEach((el) => {
       const v = S[k];
       if (el.type === "radio") el.checked = String(v) === el.value;
       else if (el.type === "checkbox") el.checked = !!v;
-      else el.value = v;
+      else { el.value = v; if (el.type === "range") fillRange(el); }
       const out = $(el.id + "Out"); if (out) out.textContent = (FMT[k] || String)(v);
     });
   }
@@ -326,6 +368,9 @@
   const thumbBg = (P) => (c) => { const x = c.getContext("2d"); x.clearRect(0, 0, c.width, c.height); drawBackground(x, c.width, P, A); drawGrain(x, c.width, P.grain); };
   buildChoices($("bgTypes"), BG_TYPES, "bgType", "bg", (c, id) => thumbBg({ ...S, bgType: id })(c));
   buildChoices($("patterns"), PATTERNS, "pattern", "bg", (c, id) => thumbBg({ ...S, bgType: "pattern", pattern: id, patScale: Math.max(S.patScale, 7), patAlpha: Math.max(S.patAlpha, 45) })(c));
+  buildChoices($("artGrid"), ART, "art", "bg", (c, id) => {
+    artBitmap({ ...S }, c.width, id, artThumbs).then((b) => { const x = c.getContext("2d"); x.clearRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0); }, () => {});
+  });
   buildChoices($("tileGrid"), TILES, "tile", "bg", (c, id) => thumbBg({ ...S, bgType: "tiles", tile: id, tiles: Math.min(S.tiles, 4), grain: 0 })(c));
   buildChoices($("shapes"), SHAPE_LIST, "shape", "frame", (c, id) => {
     const x = c.getContext("2d"), n = c.width; x.clearRect(0, 0, n, n);
@@ -358,7 +403,8 @@
       if (!A.bbox) return;
       const c = lab.querySelector("canvas"), P = presetState(p), sa = smallAssets();
       const As = { photo: sa.photo, bbox: sa.bbox, bgImage: sa.bgImage, cut: buildCut(sa.photo, sa.mask, P, true) };
-      compose(c.getContext("2d"), c.width, P, As);
+      if (P.bgType !== "art") { compose(c.getContext("2d"), c.width, P, As); return; }
+      artBitmap(P, c.width, P.art, artThumbs).then((b) => compose(c.getContext("2d"), c.width, P, { ...As, artBmp: b }), () => {});
     });
   });
   function applyPreset(p) {
@@ -450,8 +496,8 @@
     const R = Math.random;
     const popout = R() < 0.25;
     Object.assign(S, {
-      inks: sh.slice(1, 7), tile: pick(TILES)[0], tiles: 3 + Math.floor(R() * 6),
-      bgType: pick(["solid", "linear", "radial", "conic", "mesh", "pattern", "pattern", "tiles", "tiles"].concat(placeholder ? [] : ["photo"])),
+      inks: sh.slice(1, 7), tile: pick(TILES)[0], tiles: 3 + Math.floor(R() * 6), art: pick(ART)[0], artScale: 16 + Math.round(R() * 20),
+      bgType: pick(["solid", "linear", "radial", "mesh", "pattern", "pattern", "tiles", "tiles", "art", "art", "art"].concat(placeholder ? [] : ["photo"])),
       c1: sh[0], c2: sh[1], c3: sh[2] || sh[0], use3: R() < 0.5, angle: Math.floor(R() * 360),
       pattern: pick(PATTERNS)[0], patScale: 5 + Math.round(R() * 11), patWeight: 25 + Math.round(R() * 50), patAlpha: 25 + Math.round(R() * 55),
       shape: pick(["circle", "circle", "squircle", "rounded", "arch", "hexagon", "scallop", "blob"]),
@@ -475,7 +521,8 @@
     await new Promise((r) => setTimeout(r, 30));
     try {
       const c = makeCanvas(n, n);
-      compose(c.getContext("2d"), n, S, A, { opaque: S.fmt === "jpg" });
+      const As = S.bgType === "art" ? { ...A, artBmp: await artBitmap(S, n) } : A;
+      compose(c.getContext("2d"), n, S, As, { opaque: S.fmt === "jpg" });
       const type = S.fmt === "jpg" ? "image/jpeg" : "image/png";
       const blob = await new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("toBlob"))), type, 0.93));
       await deliver(blob, `silueta-${n}.${S.fmt}`, type);

@@ -34,7 +34,7 @@ const PALETTES = [
 
 const BG_TYPES = [
   ["solid", "Liso"], ["linear", "Lineal"], ["radial", "Radial"], ["conic", "Cónico"], ["mesh", "Malla"],
-  ["pattern", "Patrón"], ["tiles", "Mosaico"], ["photo", "Foto desenfocada"], ["image", "Tu imagen"], ["none", "Transparente"],
+  ["art", "Arte"], ["pattern", "Patrón"], ["tiles", "Mosaico"], ["photo", "Foto desenfocada"], ["image", "Tu imagen"], ["none", "Transparente"],
 ];
 const PATTERNS = [
   ["dots", "Lunares"], ["halftone", "Trama"], ["stripes", "Rayas"], ["grid", "Cuadrícula"], ["checker", "Damero"],
@@ -45,6 +45,15 @@ const PATTERNS = [
   ["laberinto", "Laberinto"], ["meandro", "Meandro"], ["terrazo", "Terrazo"],
 ];
 const TAPIZ_PATTERNS = new Set(["panal", "rombos", "placa", "triangulos", "escamas", "ladrillo", "fibra", "hexagonos", "destellos", "laberinto", "meandro", "terrazo"]);
+// Tapiz's gradient and abstract designs, rendered by Tapiz's own code in js/art-worker.js.
+const ART = [
+  ["seda", "Seda"], ["malla", "Malla"], ["aurora", "Aurora"], ["orbes", "Orbes"], ["granulado", "Granulado"], ["halo", "Halo"],
+  ["holografico", "Holográfico"], ["mercurio", "Mercurio"], ["campos", "Campos"], ["capas", "Capas"], ["lineal", "Lineal"],
+  ["alba", "Alba"], ["haz", "Haz"], ["eco", "Eco"], ["filo", "Filo"], ["puntos", "Puntos"],
+  ["liquido", "Líquido"], ["papel", "Papel"], ["memphis", "Memphis"], ["topografia", "Topográfico"], ["curvas", "Curvas"],
+  ["textil", "Textil"], ["pinceladas", "Pinceladas"],
+];
+const ART_ABSTRACT = new Set(["liquido", "papel", "memphis", "topografia", "curvas", "textil", "pinceladas"]);
 // Tapiz "Material" designs, drawn by drawTiles().
 const TILES = [
   ["truchet", "Truchet"], ["bauhaus", "Bauhaus"], ["pastillas", "Pastillas"], ["bloques", "Bloques"],
@@ -59,7 +68,7 @@ const SHAPE_LIST = [
 const DEFAULTS = {
   cutMode: "auto", model: "isnet_quint8", cleanEdges: true, feather: 3, choke: 0,
   bgType: "solid", c1: "#f2a65a", c2: "#e8632c", c3: "#2a9d8f", use3: false, angle: 135,
-  pattern: "dots", tile: "truchet", tiles: 5, inks: ["#e85d3a", "#2b4c7e", "#e9c46a", "#1f1f1f"], patScale: 9, patWeight: 40, patAlpha: 35, bgBlur: 50, bgDim: 0, grain: 0, seed: 7,
+  pattern: "dots", art: "seda", artScale: 22, tile: "truchet", tiles: 5, inks: ["#e85d3a", "#2b4c7e", "#e9c46a", "#1f1f1f"], patScale: 9, patWeight: 40, patAlpha: 35, bgBlur: 50, bgDim: 0, grain: 0, seed: 7,
   shape: "circle", frame: 100, popout: false, outside: "clear", outsideColor: "#ffffff",
   ringW: 0, ringStyle: "solid", ring1: "#ffffff", ring2: "#c4410f", gapW: 0, gapColor: "#ffffff", gapClear: false,
   scale: 100, x: 0.5, y: 0.5, rot: 0, flip: false,
@@ -86,5 +95,8 @@ const PRESETS = [
   ["arco", "Arco", { bgType: "conic", c1: "#264653", c2: "#e9c46a", c3: "#e76f51", use3: true, shape: "arch", frame: 92, shadow: 35 }],
   ["truchet", "Truchet", { bgType: "tiles", tile: "truchet", tiles: 6, c1: "#f1e9da", inks: ["#e85d3a", "#2b4c7e", "#e9c46a", "#1f1f1f"], shape: "rounded", outlineW: 12, shadow: 30 }],
   ["bauhaus", "Bauhaus", { bgType: "tiles", tile: "bauhaus", tiles: 4, c1: "#f1e9da", inks: ["#e9c46a", "#2b4c7e", "#e85d3a", "#1f1f1f"], shape: "circle", outlineW: 14, shadow: 35 }],
+  ["seda", "Seda", { bgType: "art", art: "seda", c1: "#2e1d19", inks: ["#6d3b2a", "#b5651d", "#d9a066", "#efd3b5"], outlineW: 10, shadow: 35 }],
+  ["holo", "Holo", { bgType: "art", art: "holografico", c1: "#f6f1ff", inks: ["#b8c0ff", "#ffc8dd", "#bde0fe", "#caffbf", "#fdffb6"], shape: "squircle", shadow: 25 }],
+  ["orbes", "Orbes", { bgType: "art", art: "orbes", c1: "#0b1026", inks: ["#2fa38a", "#7be0a8", "#9296ff", "#ff6ad5"], shadow: 30, glow: 30, glowColor: "#7be0a8" }],
   ["bn", "B/N", { bgType: "radial", c1: "#5b5f66", c2: "#1d1f22", tone: "gray", contrast: 120, shadow: 45, shadowY: 16, grain: 30 }],
 ];

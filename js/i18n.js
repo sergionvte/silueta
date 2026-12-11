@@ -49,7 +49,11 @@ const NAMES_EN = {
   // patterns
   dots: "Polka dots", halftone: "Halftone", stripes: "Stripes", grid: "Grid", checker: "Checker", rays: "Rays",
   rings: "Rings", waves: "Waves", zigzag: "Zigzag", plus: "Crosses", confetti: "Confetti",
-  tiles: "Tiles",
+  tiles: "Tiles", art: "Art",
+  seda: "Silk", malla: "Mesh", orbes: "Orbs", granulado: "Grainy", halo: "Halo", holografico: "Holographic", mercurio: "Liquid metal",
+  campos: "Colour fields", capas: "Layers", lineal: "Linear", alba: "Dawn", haz: "Beam", eco: "Echo", filo: "Edge", puntos: "Points",
+  liquido: "Liquid", papel: "Paper", memphis: "Memphis", topografia: "Topographic", curvas: "Contours", textil: "Textile", pinceladas: "Brushstrokes",
+  holo: "Holo",
   panal: "Honeycomb", rombos: "Diamonds", placa: "Tread plate", triangulos: "Triangles", escamas: "Scales",
   ladrillo: "Brick", fibra: "Fibre", hexagonos: "Hexagons", destellos: "Sparkles", laberinto: "Maze", meandro: "Meander", terrazo: "Terrazzo",
   // Tapiz tiles
@@ -94,8 +98,9 @@ const PAGE_EN = {
   "Color 2": "Colour 2", "Color 3": "Colour 3", "Usar color 3": "Use colour 3", "Ángulo": "Angle",
   "Pulsa otra vez una paleta para probar otra combinación de sus colores.": "Tap a palette again to try another mix of its colours.",
   "Tu imagen": "Your image", "Añadir color": "Add colour", "Quitar color": "Remove colour",
-  "Hasta 8 colores para las piezas; el de debajo es «Fondo», en Colores. Al pulsar una paleta, sus colores pasan aquí.":
-    "Up to 8 colours for the pieces; the one underneath is “Background”, under Colours. Tapping a palette loads its colours here.", "Mosaico": "Tiles", "Piezas por lado": "Tiles per side",
+  "Mosaico": "Tiles", "Arte": "Art", "Escala": "Scale",
+  "Diseños de": "Designs from", ". Un fondo claro los vuelve pastel; uno oscuro, luminosos.": ". A light background makes them pastel; a dark one, luminous.",
+  "Hasta 8 colores para el diseño, además del «Fondo». Al pulsar una paleta, sus colores pasan aquí.": "Up to 8 colours for the design, besides the “Background”. Tapping a palette loads its colours here.", "Piezas por lado": "Tiles per side",
   "Elegir imagen de fondo": "Choose background image", "Acabado": "Finish",
   "Desenfoque": "Blur", "Oscurecer": "Darken", "Grano": "Grain", "Nueva variación": "New variation",
   "Forma": "Shape", "Tamaño del marco": "Frame size", "Que la cabeza sobresalga del marco": "Let the head pop out of the frame",

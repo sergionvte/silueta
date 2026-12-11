@@ -85,6 +85,9 @@ function drawBackground(ctx, N, S, A) {
     case "mesh": ctx.drawImage(meshTile(S), 0, 0, N, N); return;
     case "pattern": ctx.fillStyle = S.c1; ctx.fillRect(0, 0, N, N); drawPattern(ctx, N, S); return;
     case "tiles": drawTiles(ctx, N, S); return;
+    case "art": // rendered asynchronously by the art worker; until then, the base colour
+      if (A && A.artBmp) { ctx.imageSmoothingQuality = "high"; ctx.drawImage(A.artBmp, 0, 0, N, N); } else { ctx.fillStyle = S.c1; ctx.fillRect(0, 0, N, N); }
+      return;
     case "photo": case "image": drawPhotoBg(ctx, N, S, A); return;
   }
   ctx.fillRect(0, 0, N, N);
@@ -385,7 +388,7 @@ function spreadAvg(vals, wt, w, h, r) {
 // 2) Islands: blobs not connected to a sizeable part of the subject (leftover background) are dropped.
 // 3) Edge keying: near the edge, pixels that look like the local background colour lose opacity (the light halo).
 // 4) Colour: mixed edge pixels are "unmixed" from that background colour, or repainted from the subject's interior.
-function refineCutout(photo, mask) {
+function refineCutout(photo, mask, opts = {}) {
   const w = photo.width, h = photo.height, n = w * h, sc = Math.max(w, h) / 1000;
   const pd = photo.getContext("2d").getImageData(0, 0, w, h), p = pd.data;
   const md = mask.getContext("2d").getImageData(0, 0, w, h), m = md.data;
@@ -411,6 +414,17 @@ function refineCutout(photo, mask) {
   for (let i = 0; i < n; i++) kept[i] = label[i] && sizes[label[i]] >= keepMin ? 1 : 0;
   const nearKept = blurF(kept, w, h, Math.max(2, Math.round(2.5 * sc)));
   for (let i = 0; i < n; i++) if (!kept[i] && (label[i] || nearKept[i] <= 0)) a[i] = 0;
+  // Guided filter (He et al.): re-fit the soft edge to the photo's own edges, so the mask follows
+  // strands of hair and shoulders instead of the model's coarser outline. Only the edge band changes.
+  if (opts.guided !== false) {
+    const r = Math.max(2, Math.round(3 * sc)), eps = 0.0006, I = new Float32Array(n), II = new Float32Array(n), IP = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const j = i * 4; I[i] = (0.299 * p[j] + 0.587 * p[j + 1] + 0.114 * p[j + 2]) / 255; II[i] = I[i] * I[i]; IP[i] = I[i] * a[i]; }
+    const mI = blurF(I, w, h, r), mP = blurF(a, w, h, r), mII = blurF(II, w, h, r), mIP = blurF(IP, w, h, r);
+    const ca = new Float32Array(n), cb = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const v = mII[i] - mI[i] * mI[i], cov = mIP[i] - mI[i] * mP[i]; ca[i] = cov / (v + eps); cb[i] = mP[i] - ca[i] * mI[i]; }
+    const mA = blurF(ca, w, h, r), mB = blurF(cb, w, h, r), band = blurF(a, w, h, r * 2);
+    for (let i = 0; i < n; i++) if (band[i] > 0.01 && band[i] < 0.99) a[i] = Math.min(1, Math.max(0, mA[i] * I[i] + mB[i]));
+  }
   // Where the model had some belief, close to the kept subject, a pixel that clearly isn't background may be raised.
   const zone = blurF(kept, w, h, Math.max(4, Math.round(12 * sc)));
   const canRaise = new Uint8Array(n);
